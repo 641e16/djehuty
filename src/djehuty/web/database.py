@@ -64,6 +64,8 @@ SEARCH_COLUMNS = {
     "total_views": "?container_uri djht:total_views",
 }
 
+SEARCH_BATCH_SIZE = 1000
+
 
 def rdflib_network_audit_hook(name, arguments):
     """Event handler to audit making unexpected network connections."""
@@ -542,11 +544,11 @@ class SparqlInterface:
 
         uris = list(dict.fromkeys(match["dataset"] for match in matches))
         details = {}
-        for start in range(0, len(uris), 100):
+        for start in range(0, len(uris), SEARCH_BATCH_SIZE):
             query = self.__query_from_template(
                 "datasets",
                 {
-                    "dataset_uris": uris[start : start + 100],
+                    "dataset_uris": uris[start : start + SEARCH_BATCH_SIZE],
                     "categories": None,
                     "collection_uri": None,
                     "account_uuid": None,
@@ -561,7 +563,10 @@ class SparqlInterface:
                     "return_count": False,
                 },
             )
-            for record in run(query):
+            records = run(query)
+            if not records:
+                return []
+            for record in records:
                 details.setdefault(record["uri"], record)
 
         return [details[uri] for uri in uris if uri in details]

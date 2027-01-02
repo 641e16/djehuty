@@ -198,13 +198,25 @@ def test_no_details_are_retrieved_when_nothing_matches(db, monkeypatch):
     assert len(queries) == 1
 
 
-def test_more_than_a_hundred_results_are_complete_and_in_order(db):
-    owner = db.insert_account(email="p@example.org", first_name="P", last_name="W")
-    for number in range(105):
-        add(db, owner, f"Series {number:03}", f"2010-{number // 28 + 1:02}-{number % 28 + 1:02}")
+def test_results_from_several_batches_are_complete_and_in_order(db, monkeypatch):
+    monkeypatch.setattr("djehuty.web.database.SEARCH_BATCH_SIZE", 2)
+    queries = record_queries(db, monkeypatch)
+    assert search(db) == [NEWEST, MIDDLE, OLDEST]
+    assert len(queries) == 3
 
-    titles = search(db, "series", limit=1000)
-    assert titles == [f"Series {number:03}" for number in reversed(range(105))]
+
+@pytest.mark.parametrize("failing_query", [2, 3])
+def test_search_is_never_incomplete_when_a_batch_fails(db, monkeypatch, failing_query):
+    monkeypatch.setattr("djehuty.web.database.SEARCH_BATCH_SIZE", 2)
+    run_query = db._SparqlInterface__run_query
+    queries = []
+
+    def run(query, *args, **kwargs):
+        queries.append(query)
+        return [] if len(queries) == failing_query else run_query(query, *args, **kwargs)
+
+    monkeypatch.setattr(db, "_SparqlInterface__run_query", run)
+    assert search(db) == []
 
 
 @pytest.mark.parametrize(
